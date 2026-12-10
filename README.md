@@ -8,8 +8,8 @@ matched, what is missing, and which records need review.
 
 Download the Windows or Linux x86-64 binary from
 [GitHub Releases](https://github.com/muhammaddani/payment-reconcile/releases/latest).
-On Linux, run `chmod +x payment-reconcile-v0.1.0-linux-x86_64` on the downloaded
-v0.1.0 binary before running it.
+On Linux, give the downloaded binary execute permission with `chmod +x` before
+running it.
 
 Build and run with stable Rust from this directory.
 
