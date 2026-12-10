@@ -62,7 +62,8 @@ have a single row in the same currency. A duplicate side's amount and currency
 are left blank. Required fields in both files are validated before writing the
 report. Exit codes are `0` for a completed report, `1` for discrepancies with
 `--fail-on-issues`, and `2` for invalid arguments or a read, validation, or write
-failure. Diagnostics go to stderr.
+failure. Diagnostics go to stderr. Field validation numbers CSV records starting
+at 1 for the header.
 
 ## Benchmark
 

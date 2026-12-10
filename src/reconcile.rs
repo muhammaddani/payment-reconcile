@@ -82,13 +82,14 @@ fn read_input(
     let mut record = StringRecord::new();
 
     while reader.read_record(&mut record)? {
-        let line = record
+        let record_number = record
             .position()
             .expect("CSV records carry a source position")
-            .line();
+            .record()
+            + 1;
         let reference = &record[columns.reference];
         if reference.is_empty() {
-            return Err(format!("line {line}: reference is empty").into());
+            return Err(format!("record {record_number}: reference is empty").into());
         }
 
         let amount = &record[columns.amount_minor];
@@ -98,14 +99,14 @@ fn read_input(
             .filter(|_| amount.bytes().all(|byte| byte.is_ascii_digit()))
             .ok_or_else(|| {
                 format!(
-                    "line {line}: amount_minor must be a nonnegative integer that fits in 64 bits"
+                    "record {record_number}: amount_minor must be a nonnegative integer that fits in 64 bits"
                 )
             })?;
 
         let currency = &record[columns.currency];
         if currency.len() != 3 || !currency.bytes().all(|byte| byte.is_ascii_uppercase()) {
             return Err(format!(
-                "line {line}: currency must contain three uppercase ASCII letters"
+                "record {record_number}: currency must contain three uppercase ASCII letters"
             )
             .into());
         }

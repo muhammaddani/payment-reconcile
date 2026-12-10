@@ -32,7 +32,7 @@ fn invalid_input_fails_without_writing_a_partial_report() {
     assert!(output.stdout.is_empty());
     let error = String::from_utf8(output.stderr).unwrap();
     assert!(error.contains("settlements"), "{error}");
-    assert!(error.contains("line 3: amount_minor"), "{error}");
+    assert!(error.contains("record 3: amount_minor"), "{error}");
 }
 
 #[test]
