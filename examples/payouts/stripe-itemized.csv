@@ -1,0 +1,5 @@
+automatic_payout_id,payout_reference_token,balance_transaction_id,currency,gross,fee,net,reporting_category
+po_example_us,bank-us-100,txn_example_us_1,usd,100.00,3.20,96.80,charge
+po_example_jp,bank-jp-100,txn_example_jp,JPY,500,10,490,charge
+po_example_us,bank-us-100,txn_example_us_2,usd,-25.00,0.00,-25.00,refund
+po_example_us,bank-us-100,txn_example_us_3,usd,50.00,2.00,48.00,charge

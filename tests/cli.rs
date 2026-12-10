@@ -65,3 +65,75 @@ fn delta_can_exceed_a_signed_64_bit_integer() {
     let report = String::from_utf8(output.stdout).unwrap();
     assert!(report.contains(",0,USD,-18446744073709551615\n"));
 }
+
+#[test]
+fn provider_reports_reconcile_against_bank_deposits() {
+    for (format, source, bank, expected, code) in [
+        (
+            "xendit-balance",
+            "examples/payouts/xendit-balance.csv",
+            "examples/payouts/xendit-bank.csv",
+            include_str!("../examples/payouts/expected-xendit.csv"),
+            1,
+        ),
+        (
+            "stripe-itemized",
+            "examples/payouts/stripe-itemized.csv",
+            "examples/payouts/stripe-bank.csv",
+            include_str!("../examples/payouts/expected-stripe.csv"),
+            0,
+        ),
+    ] {
+        let output = cli()
+            .args(["--payout-format", format, source, bank, "--fail-on-issues"])
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{format}: {:?}",
+            output.stderr
+        );
+        assert_eq!(
+            output.stdout,
+            expected.replace("\r\n", "\n").as_bytes(),
+            "{format}"
+        );
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn inconsistent_provider_reports_fail_without_a_partial_report() {
+    for (format, source, diagnostic) in [
+        (
+            "stripe-itemized",
+            "tests/fixtures/stripe-duplicate.csv",
+            "record 3: duplicate balance_transaction_id",
+        ),
+        (
+            "stripe-itemized",
+            "tests/fixtures/stripe-invalid-net.csv",
+            "record 2: gross minus fee differs from net",
+        ),
+        (
+            "xendit-balance",
+            "tests/fixtures/xendit-reversal.csv",
+            "record 3: withdrawal reversal",
+        ),
+    ] {
+        let output = cli()
+            .args([
+                "--payout-format",
+                format,
+                source,
+                "examples/payouts/stripe-bank.csv",
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{source}");
+        assert!(output.stdout.is_empty(), "{source}");
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains(diagnostic), "{error}");
+    }
+}

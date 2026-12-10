@@ -1,0 +1,2 @@
+automatic_payout_id,payout_reference_token,balance_transaction_id,currency,gross,fee,net
+po_sample,bank-sample,txn_example_us_1,usd,100.00,3.20,96.81

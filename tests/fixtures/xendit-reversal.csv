@@ -1,0 +1,3 @@
+Transaction ID,Transaction Type,Line Type,Debit or Credit,Reference,Currency,Amount
+tx_sample,WITHDRAWAL,TRANSACTION,DEBIT,withdrawal-1,IDR,10000
+tx_sample,WITHDRAWAL,TRANSACTION_REVERSAL,CREDIT,withdrawal-1,IDR,10000

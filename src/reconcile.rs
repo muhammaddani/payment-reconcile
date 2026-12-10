@@ -1,8 +1,9 @@
-use std::{collections::BTreeMap, error::Error, fs::File, io::Write, path::Path};
+use std::{collections::BTreeMap, io::Write, path::Path};
 
-use csv::{ReaderBuilder, StringRecord, Trim, Writer};
+use csv::Writer;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+use crate::input::{Result, read_minor_rows};
+
 type Ledger = BTreeMap<String, Reference>;
 
 #[derive(Default)]
@@ -29,36 +30,6 @@ struct Transaction {
     currency: String,
 }
 
-struct Columns {
-    reference: usize,
-    amount_minor: usize,
-    currency: usize,
-}
-
-impl Columns {
-    fn from_headers(headers: &StringRecord) -> Result<Self> {
-        Ok(Self {
-            reference: Self::index(headers, "reference")?,
-            amount_minor: Self::index(headers, "amount_minor")?,
-            currency: Self::index(headers, "currency")?,
-        })
-    }
-
-    fn index(headers: &StringRecord, name: &str) -> Result<usize> {
-        let mut matches = headers
-            .iter()
-            .enumerate()
-            .filter(|(_, header)| *header == name);
-        let (index, _) = matches
-            .next()
-            .ok_or_else(|| format!("missing column '{name}'"))?;
-        if matches.next().is_some() {
-            return Err(format!("repeated column '{name}'").into());
-        }
-        Ok(index)
-    }
-}
-
 pub fn run(invoices: &Path, settlements: &Path, output: impl Write) -> Result<bool> {
     let mut ledger = Ledger::new();
     read_input(invoices, &mut ledger, |reference| &mut reference.invoices)
@@ -75,50 +46,13 @@ fn read_input(
     ledger: &mut Ledger,
     side: fn(&mut Reference) -> &mut Transactions,
 ) -> Result<()> {
-    let mut reader = ReaderBuilder::new()
-        .trim(Trim::All)
-        .from_reader(File::open(path)?);
-    let columns = Columns::from_headers(reader.headers()?)?;
-    let mut record = StringRecord::new();
-
-    while reader.read_record(&mut record)? {
-        let record_number = record
-            .position()
-            .expect("CSV records carry a source position")
-            .record()
-            + 1;
-        let reference = &record[columns.reference];
-        if reference.is_empty() {
-            return Err(format!("record {record_number}: reference is empty").into());
-        }
-
-        let amount = &record[columns.amount_minor];
-        let amount_minor = amount
-            .parse::<u64>()
-            .ok()
-            .filter(|_| amount.bytes().all(|byte| byte.is_ascii_digit()))
-            .ok_or_else(|| {
-                format!(
-                    "record {record_number}: amount_minor must be a nonnegative integer that fits in 64 bits"
-                )
-            })?;
-
-        let currency = &record[columns.currency];
-        if currency.len() != 3 || !currency.bytes().all(|byte| byte.is_ascii_uppercase()) {
-            return Err(format!(
-                "record {record_number}: currency must contain three uppercase ASCII letters"
-            )
-            .into());
-        }
-
+    read_minor_rows(path, |reference, amount_minor, currency| {
         let entry = ledger.entry(reference.to_owned()).or_default();
         side(entry).insert(Transaction {
             amount_minor,
             currency: currency.to_owned(),
         });
-    }
-
-    Ok(())
+    })
 }
 
 fn write_report(ledger: &Ledger, output: impl Write) -> Result<bool> {

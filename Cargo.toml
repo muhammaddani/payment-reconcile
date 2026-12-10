@@ -1,8 +1,8 @@
 [package]
 name = "payment-reconcile"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
-description = "Reconcile invoice and settlement CSV exports by payment reference"
+description = "Reconcile invoice settlements and bank payouts from CSV exports"
 
 [dependencies]
 clap = { version = "4.5", default-features = false, features = ["derive", "std", "help", "usage", "error-context", "suggestions"] }
