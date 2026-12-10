@@ -1,0 +1,8 @@
+reference,status,invoice_count,settlement_count,invoice_amount_minor,invoice_currency,settlement_amount_minor,settlement_currency,delta_minor
+pay-1001,matched,1,1,12500,IDR,12500,IDR,0
+pay-1002,missing_settlement,1,0,75000,IDR,,,
+pay-1003,amount_mismatch,1,1,250000,IDR,249000,IDR,-1000
+pay-1004,currency_mismatch,1,1,2200,USD,2200,EUR,
+pay-1005,duplicate_reference,1,2,60000,IDR,,,
+pay-1006,missing_invoice,0,1,,,10000,IDR,
+pay-1007,duplicate_reference,2,0,,,,,
