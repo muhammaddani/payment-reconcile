@@ -1,11 +1,23 @@
-use std::{error::Error, fs::File, path::Path};
+use std::{error::Error, io::Read, path::Path};
 
 use csv::{Reader, ReaderBuilder, StringRecord, Trim};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-pub fn reader(path: &Path) -> Result<Reader<File>> {
-    Ok(ReaderBuilder::new().trim(Trim::All).from_path(path)?)
+pub struct Source<'a, R> {
+    pub path: &'a Path,
+    pub data: R,
+}
+
+pub fn reader<R: Read>(source: R) -> Reader<R> {
+    reader_with_delimiter(source, b',')
+}
+
+pub fn reader_with_delimiter<R: Read>(source: R, delimiter: u8) -> Reader<R> {
+    ReaderBuilder::new()
+        .trim(Trim::All)
+        .delimiter(delimiter)
+        .from_reader(source)
 }
 
 pub fn column(headers: &StringRecord, name: &str) -> Result<usize> {
@@ -30,8 +42,16 @@ pub fn number(record: &StringRecord) -> u64 {
         + 1
 }
 
-pub fn read_minor_rows(path: &Path, mut accept: impl FnMut(&str, u64, &str)) -> Result<()> {
-    let mut reader = reader(path)?;
+pub fn unsigned_minor(value: &str) -> Result<u64> {
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|_| value.bytes().all(|byte| byte.is_ascii_digit()))
+        .ok_or_else(|| "amount_minor must be a nonnegative integer that fits in 64 bits".into())
+}
+
+pub fn read_minor_rows(source: impl Read, mut accept: impl FnMut(&str, u64, &str)) -> Result<()> {
+    let mut reader = reader(source);
     let headers = reader.headers()?;
     let reference_column = column(headers, "reference")?;
     let amount_column = column(headers, "amount_minor")?;
@@ -45,16 +65,8 @@ pub fn read_minor_rows(path: &Path, mut accept: impl FnMut(&str, u64, &str)) -> 
             return Err(format!("record {record_number}: reference is empty").into());
         }
 
-        let amount = &record[amount_column];
-        let amount_minor = amount
-            .parse::<u64>()
-            .ok()
-            .filter(|_| amount.bytes().all(|byte| byte.is_ascii_digit()))
-            .ok_or_else(|| {
-                format!(
-                    "record {record_number}: amount_minor must be a nonnegative integer that fits in 64 bits"
-                )
-            })?;
+        let amount_minor = unsigned_minor(&record[amount_column])
+            .map_err(|error| format!("record {record_number}: {error}"))?;
         let currency = &record[currency_column];
         if currency.len() != 3 || !currency.bytes().all(|byte| byte.is_ascii_uppercase()) {
             return Err(format!(

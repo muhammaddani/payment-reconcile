@@ -1,0 +1,9 @@
+kind,key,provider_payout_id,status,provider_currency,bank_currency,expected_minor,received_minor,notes
+reference,XDT-100,tx_sample_withdrawal_100,matched,IDR,IDR,12500000,12500000,
+reference,XDT-200,tx_sample_withdrawal_200,missing_deposit,IDR,,9000000,,Bank record 3 names two payouts
+reference,XDT-300,tx_sample_withdrawal_300,missing_deposit,IDR,,9200000,,Mixed memo and a reversal-labelled token need inspection
+reference,XDT-400,tx_sample_withdrawal_400,matched,IDR,IDR,8800000,8800000,
+reference,XDT-500,tx_sample_withdrawal_500,missing_deposit,IDR,,6200000,,Bank record 5 has no reference
+bank_record,3,,ambiguous_bank_reference,,IDR,,9000000,Review both candidate references
+bank_record,4,,missing_bank_reference,,IDR,,9200000,Review the reversal-labelled token
+bank_record,5,,missing_bank_reference,,IDR,,6200000,Find a bank-provided reference for the credit

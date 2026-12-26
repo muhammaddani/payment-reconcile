@@ -1,0 +1,13 @@
+{
+  "delimiter": "semicolon",
+  "reference_column": "Referensi",
+  "amount_column": "Nominal",
+  "currency": "IDR",
+  "amount_format": "decimal-comma",
+  "grouped": true,
+  "direction": {
+    "column": "Arah",
+    "credit": "CR",
+    "debit": "DB"
+  }
+}

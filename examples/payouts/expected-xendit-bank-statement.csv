@@ -1,0 +1,6 @@
+reference,provider_payout_id,status,provider_records,bank_records,provider_currency,bank_currency,expected_minor,received_minor,delta_minor
+XDT-100,tx_sample_withdrawal_100,matched,1,1,IDR,IDR,12500000,12500000,0
+XDT-200,tx_sample_withdrawal_200,matched,1,1,IDR,IDR,9000000,9000000,0
+XDT-300,tx_sample_withdrawal_300,matched,1,1,IDR,IDR,9200000,9200000,0
+XDT-400,tx_sample_withdrawal_400,matched,1,1,IDR,IDR,8800000,8800000,0
+XDT-500,tx_sample_withdrawal_500,matched,1,1,IDR,IDR,6200000,6200000,0

@@ -1,11 +1,14 @@
 use std::{
     collections::{BTreeMap, HashSet, btree_map::Entry},
-    path::Path,
+    io::Read,
 };
 
 use csv::StringRecord;
 
-use crate::input::{Result, column, number, reader};
+use crate::{
+    input::{Result, column, number, reader},
+    money::{currency_and_scale, decimal_minor},
+};
 
 pub(super) struct Payout {
     pub id: String,
@@ -39,8 +42,8 @@ impl StripeColumns {
     }
 }
 
-pub(super) fn stripe_itemized(path: &Path) -> Result<Vec<Payout>> {
-    let mut source = reader(path)?;
+pub(super) fn stripe_itemized(input: impl Read) -> Result<Vec<Payout>> {
+    let mut source = reader(input);
     let columns = StripeColumns::from_headers(source.headers()?)?;
     let mut transaction_ids = HashSet::new();
     let mut payouts = BTreeMap::new();
@@ -122,8 +125,8 @@ impl XenditColumns {
     }
 }
 
-pub(super) fn xendit_balance(path: &Path) -> Result<Vec<Payout>> {
-    let mut source = reader(path)?;
+pub(super) fn xendit_balance(input: impl Read) -> Result<Vec<Payout>> {
+    let mut source = reader(input);
     let columns = XenditColumns::from_headers(source.headers()?)?;
     let mut withdrawal_ids = HashSet::new();
     let mut payouts = Vec::new();
@@ -179,47 +182,9 @@ fn required<'a>(record: &'a StringRecord, index: usize, name: &str) -> Result<&'
     Ok(value)
 }
 
-fn currency_and_scale(value: &str) -> Result<(String, usize)> {
-    let currency = value.to_ascii_uppercase();
-    let scale = match currency.as_str() {
-        "EUR" | "GBP" | "IDR" | "MYR" | "PHP" | "SGD" | "THB" | "USD" => 2,
-        "JPY" | "KRW" | "VND" => 0,
-        _ => return Err(format!("unsupported payout currency '{currency}'").into()),
-    };
-    Ok((currency, scale))
-}
-
 fn minor_units(value: &str, scale: usize, name: &str) -> Result<i64> {
-    let error =
-        || format!("{name} must be an exact decimal amount with at most {scale} fractional places");
-    let (sign, digits) = match value.strip_prefix('-') {
-        Some(digits) => (-1, digits),
-        None => (1, value.strip_prefix('+').unwrap_or(value)),
-    };
-    let (whole, fraction) = match digits.split_once('.') {
-        Some((_, "")) => return Err(error().into()),
-        Some(parts) => parts,
-        None => (digits, ""),
-    };
-    if whole.is_empty()
-        || !whole.bytes().all(|byte| byte.is_ascii_digit())
-        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return Err(error().into());
-    }
-    let fraction = fraction.trim_end_matches('0');
-    if fraction.len() > scale {
-        return Err(error().into());
-    }
-
-    let whole = whole.parse::<u64>().map_err(|_| error())?;
-    let fraction_value = fraction
-        .bytes()
-        .fold(0_i128, |sum, digit| sum * 10 + i128::from(digit - b'0'));
-    let factor = 10_i128.pow(scale as u32);
-    let fraction_factor = 10_i128.pow((scale - fraction.len()) as u32);
-    let amount = i128::from(whole) * factor + fraction_value * fraction_factor;
-    i64::try_from(sign * amount).map_err(|_| error().into())
+    i64::try_from(decimal_minor(value, scale, name)?)
+        .map_err(|_| format!("{name} must fit in a signed 64-bit count of minor units").into())
 }
 
 #[cfg(test)]

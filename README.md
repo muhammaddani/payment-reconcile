@@ -31,8 +31,9 @@ cargo run --locked --release -- examples/invoices.csv examples/settlements.csv -
 
 ## Reconcile provider payouts against bank deposits
 
-The `v0.2.0` release supports both payout formats. These examples build from
-source and use synthetic records with the providers' documented column names.
+Both payout formats are available in `v0.2.0` and later. The bank profile and
+evidence options require `v1.0.0`. These examples use synthetic records with
+the providers' documented column names.
 
 ```sh
 cargo run --locked --release -- --payout-format xendit-balance examples/payouts/xendit-balance.csv examples/payouts/xendit-bank.csv
@@ -67,6 +68,99 @@ the bank deposit minus the expected payout when there is one deposit and the
 currencies agree. Invalid exports, duplicate provider records, and conflicting
 payout references fail before writing a report. Use `--fail-on-issues` to return
 exit code 1 when the report contains exceptions.
+
+## Import a bank statement
+
+Use `--bank-profile` to read a bank export that uses its own column names,
+delimiter, and amount formatting. The [example profile](examples/payouts/xendit-bank-profile.json)
+maps a semicolon-delimited IDR statement with amounts such as `125.000,00`.
+
+```sh
+cargo run --locked --release -- --payout-format xendit-balance examples/payouts/xendit-balance.csv examples/payouts/xendit-bank-statement.csv --bank-profile examples/payouts/xendit-bank-profile.json --fail-on-issues
+```
+
+| Profile key | Meaning |
+| --- | --- |
+| `reference_column` | Header containing the confirmed payout reference. |
+| `reference_pattern` | Optional regular expression for a complete reference token when the column contains a memo. For example, `XDT-[0-9]+` selects references like `XDT-100`. |
+| `amount_column` | Header containing the numeric deposit amount. |
+| `currency` | Fixed currency for this bank account. Use the supported payout currencies listed above. |
+| `amount_format` | `minor-units`, `decimal-point`, or `decimal-comma`. Conversion uses integer arithmetic with no rounding. |
+| `delimiter` | `comma` by default, or `semicolon` or `tab`. |
+| `grouped` | Optional `true` to allow correctly grouped thousands in a decimal format. |
+| `direction` | Optional object with `column`, `credit`, and `debit`. It selects credit rows, skips known debit rows, and rejects unrecognized values. Without it, the supplied CSV should contain deposit credits only. |
+
+The profile supplies the account currency. Reconcile separate statements for
+different accounts or currencies. Column names, references, and direction values
+are case-sensitive after CSV fields are trimmed.
+
+The [memo example](examples/payouts/xendit-bank-memo-profile.json) extracts
+`XDT-100` from `TRANSFER (XDT-100)`. A token consists of letters, digits,
+hyphens, and underscores. The pattern must match the complete token.
+A repeated occurrence of the same reference counts once. With a pattern
+configured, a credit with zero or multiple distinct candidates is appended to
+the report as `missing_bank_reference` or `ambiguous_bank_reference`. The
+`bank-record:<n>` label points to the logical CSV record and the report
+includes the credit amount and currency for review.
+
+```sh
+cargo run --locked --release -- --payout-format xendit-balance examples/payouts/xendit-balance.csv examples/payouts/xendit-bank-memo.csv --bank-profile examples/payouts/xendit-bank-memo-profile.json > memo-report.csv
+```
+
+See the [expected memo report](examples/payouts/expected-xendit-bank-memo.csv).
+A `missing_deposit` refers to the supplied bank file. An operator can use bank
+posting dates and provider status to distinguish a genuine exception from an
+outstanding payout.
+
+## Save and verify reconciliation evidence
+
+`--write-evidence` records SHA-256 and byte counts for the two CSV inputs,
+the bank profile when supplied, and the generated CSV. It also records the
+payout format and whether the run found exceptions.
+
+```sh
+cargo run --locked --release -- --payout-format xendit-balance examples/payouts/xendit-balance.csv examples/payouts/xendit-bank-statement.csv --bank-profile examples/payouts/xendit-bank-profile.json --write-evidence payout-evidence.json > payout-report.csv
+cargo run --locked --release -- --payout-format xendit-balance examples/payouts/xendit-balance.csv examples/payouts/xendit-bank-statement.csv --bank-profile examples/payouts/xendit-bank-profile.json --verify-evidence payout-evidence.json --compare-report payout-report.csv
+```
+
+Verification recomputes the report using the original files and format. An
+optional `--compare-report` also checks the saved CSV byte for byte. Use a
+shell that preserves native stdout when redirected, such as Bash or PowerShell
+7.4 or later, to save that file. Keep the manifest from a trusted run.
+
+Each manifest uses a new path on a filesystem that supports hard links, such
+as NTFS or ext4. The CLI publishes the file after writing it completely.
+Verification prints its result to stderr. A changed input, profile, or report
+returns exit code 2. A successful verification with `--fail-on-issues` returns
+exit code 1 if the underlying report found discrepancies.
+
+The two-file commands, CSV column order, status values, and exit codes
+documented here form the v1 CLI contract. Evidence uses schema version 1.
+
+## Validate a case against a manual review
+
+1. Choose one provider and one destination bank account for each period. Keep
+   paired originals locally. For a shareable case, anonymize personal data and
+   account numbers and preserve consistent aliases across both files, along
+   with amounts, currencies, and posting order.
+2. Time a manual pass before reading the CLI output. Check provider references,
+   expected net, bank credits, and totals per currency. Record unresolved items
+   and their reasons. Use the [synthetic manual review](examples/payouts/manual-xendit-bank-memo.csv)
+   for the CSV header. Set `kind` to `reference` for a payout or deposit key and
+   `bank_record` for a bank row under review, with its record number as `key`.
+3. Time a CLI-assisted pass on the same scope through a reviewed report, including
+   any bank profile setup and time spent reviewing exceptions. Compare the
+   result with the independently recorded manual rows.
+
+```sh
+python scripts/assess_payout_case.py examples/payouts/manual-xendit-bank-memo.csv memo-report.csv --dataset-type synthetic
+```
+
+The comparison lists disagreements, unverified CLI matches, and notes on
+unresolved rows. It returns exit code 1 for disagreements. When measuring a
+case, pass both observed durations using `--manual-seconds` and
+`--assisted-seconds`. The assessment calculates saved seconds when the reports
+agree. Use `--dataset-type anonymized-export` for a real anonymized case.
 
 ## Invoice and settlement input contract
 
@@ -139,3 +233,7 @@ python scripts/generate_benchmark.py target/payout-benchmark --payouts 100000
 On the same WSL setup, the Linux x86-64 build processed these 600,000 input
 records in a median of 3.98 seconds across three runs, with peak resident
 memory up to 85 MiB. It reported 99,000 matches and 1,000 amount mismatches.
+
+## License
+
+[MIT](LICENSE)

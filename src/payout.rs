@@ -1,15 +1,23 @@
 mod providers;
 
-use std::{collections::BTreeMap, io::Write, path::Path};
+use std::{
+    collections::BTreeMap,
+    io::{Read, Write},
+};
 
 use clap::ValueEnum;
 use csv::Writer;
+use serde::{Deserialize, Serialize};
 
-use crate::input::{Result, read_minor_rows};
+use crate::{
+    bank::{BankReference, Profile, ReferenceIssue},
+    input::{Result, Source, read_minor_rows},
+};
 
 use providers::Payout;
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
 pub enum PayoutFormat {
     /// Withdrawal principal rows from the Xendit Balance Report.
     XenditBalance,
@@ -29,12 +37,25 @@ struct Deposit {
     currency: String,
 }
 
-pub fn run(format: PayoutFormat, provider: &Path, bank: &Path, output: impl Write) -> Result<bool> {
+struct ReviewDeposit {
+    record: u64,
+    reason: ReferenceIssue,
+    amount_minor: u64,
+    currency: String,
+}
+
+pub fn run(
+    format: PayoutFormat,
+    provider: Source<'_, impl Read>,
+    bank: Source<'_, impl Read>,
+    profile: Option<&Profile>,
+    output: impl Write,
+) -> Result<bool> {
     let payouts = match format {
-        PayoutFormat::XenditBalance => providers::xendit_balance(provider),
-        PayoutFormat::StripeItemized => providers::stripe_itemized(provider),
+        PayoutFormat::XenditBalance => providers::xendit_balance(provider.data),
+        PayoutFormat::StripeItemized => providers::stripe_itemized(provider.data),
     }
-    .map_err(|error| format!("provider report ({}): {error}", provider.display()))?;
+    .map_err(|error| format!("provider report ({}): {error}", provider.path.display()))?;
 
     let mut references = BTreeMap::<String, Reference>::new();
     for payout in payouts {
@@ -53,21 +74,43 @@ pub fn run(format: PayoutFormat, provider: &Path, bank: &Path, output: impl Writ
         }
     }
 
-    read_minor_rows(bank, |reference, amount_minor, currency| {
+    let mut accept = |reference: &str, amount_minor, currency: &str| {
         let entry = references.entry(reference.to_owned()).or_default();
         entry.deposit = (entry.bank_records == 0).then(|| Deposit {
             amount_minor,
             currency: currency.to_owned(),
         });
         entry.bank_records += 1;
-    })
-    .map_err(|error| format!("bank deposits ({}): {error}", bank.display()))?;
+    };
+    let mut review = Vec::new();
+    match profile {
+        Some(profile) => {
+            profile.read_deposits(
+                bank.data,
+                |reference, amount_minor, currency| match reference {
+                    BankReference::Known(reference) => accept(reference, amount_minor, currency),
+                    BankReference::Review { record, reason } => review.push(ReviewDeposit {
+                        record,
+                        reason,
+                        amount_minor,
+                        currency: currency.to_owned(),
+                    }),
+                },
+            )
+        }
+        None => read_minor_rows(bank.data, accept),
+    }
+    .map_err(|error| format!("bank deposits ({}): {error}", bank.path.display()))?;
 
-    write_report(references, output)
+    write_report(references, review, output)
         .map_err(|error| format!("writing payout report: {error}").into())
 }
 
-fn write_report(references: BTreeMap<String, Reference>, output: impl Write) -> Result<bool> {
+fn write_report(
+    references: BTreeMap<String, Reference>,
+    review: Vec<ReviewDeposit>,
+    output: impl Write,
+) -> Result<bool> {
     let mut report = Writer::from_writer(output);
     report.write_record([
         "reference",
@@ -82,7 +125,7 @@ fn write_report(references: BTreeMap<String, Reference>, output: impl Write) -> 
         "delta_minor",
     ])?;
 
-    let mut has_issues = false;
+    let mut has_issues = !review.is_empty();
     for (reference, entry) in references {
         let payout = entry.payout.as_ref();
         let deposit = entry.deposit.as_ref();
@@ -121,6 +164,20 @@ fn write_report(references: BTreeMap<String, Reference>, output: impl Write) -> 
                 .map(|entry| entry.amount_minor.to_string())
                 .unwrap_or_default(),
             &delta.map(|value| value.to_string()).unwrap_or_default(),
+        ])?;
+    }
+    for entry in review {
+        report.write_record([
+            &format!("bank-record:{}", entry.record),
+            "",
+            entry.reason.status(),
+            "0",
+            "1",
+            "",
+            &entry.currency,
+            "",
+            &entry.amount_minor.to_string(),
+            "",
         ])?;
     }
     report.flush()?;

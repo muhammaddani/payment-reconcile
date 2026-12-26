@@ -1,8 +1,11 @@
-use std::{collections::BTreeMap, io::Write, path::Path};
+use std::{
+    collections::BTreeMap,
+    io::{Read, Write},
+};
 
 use csv::Writer;
 
-use crate::input::{Result, read_minor_rows};
+use crate::input::{Result, Source, read_minor_rows};
 
 type Ledger = BTreeMap<String, Reference>;
 
@@ -30,23 +33,29 @@ struct Transaction {
     currency: String,
 }
 
-pub fn run(invoices: &Path, settlements: &Path, output: impl Write) -> Result<bool> {
+pub fn run(
+    invoices: Source<'_, impl Read>,
+    settlements: Source<'_, impl Read>,
+    output: impl Write,
+) -> Result<bool> {
     let mut ledger = Ledger::new();
-    read_input(invoices, &mut ledger, |reference| &mut reference.invoices)
-        .map_err(|error| format!("invoices ({}): {error}", invoices.display()))?;
-    read_input(settlements, &mut ledger, |reference| {
+    read_input(invoices.data, &mut ledger, |reference| {
+        &mut reference.invoices
+    })
+    .map_err(|error| format!("invoices ({}): {error}", invoices.path.display()))?;
+    read_input(settlements.data, &mut ledger, |reference| {
         &mut reference.settlements
     })
-    .map_err(|error| format!("settlements ({}): {error}", settlements.display()))?;
+    .map_err(|error| format!("settlements ({}): {error}", settlements.path.display()))?;
     write_report(&ledger, output).map_err(|error| format!("writing report: {error}").into())
 }
 
 fn read_input(
-    path: &Path,
+    source: impl Read,
     ledger: &mut Ledger,
     side: fn(&mut Reference) -> &mut Transactions,
 ) -> Result<()> {
-    read_minor_rows(path, |reference, amount_minor, currency| {
+    read_minor_rows(source, |reference, amount_minor, currency| {
         let entry = ledger.entry(reference.to_owned()).or_default();
         side(entry).insert(Transaction {
             amount_minor,

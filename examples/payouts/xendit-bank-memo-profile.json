@@ -1,0 +1,14 @@
+{
+  "delimiter": "semicolon",
+  "reference_column": "Memo",
+  "reference_pattern": "XDT-[0-9]+",
+  "amount_column": "Nominal",
+  "currency": "IDR",
+  "amount_format": "decimal-comma",
+  "grouped": true,
+  "direction": {
+    "column": "Arah",
+    "credit": "CR",
+    "debit": "DB"
+  }
+}
